@@ -93,13 +93,22 @@ func dedisperse(beam normalizedBeam, delays []int) ([]float64, bool) {
 	}
 	limit := len(beam.values[0]) - maxDelay
 	out := make([]float64, limit)
+	comp := make([]float64, limit)
 	for ci, channel := range beam.values {
 		if !beam.valid[ci] {
 			continue
 		}
 		shift := delays[ci]
+		// Compensated summation across channels in stable index order:
+		// high-dynamic-range observations carry large opposing channels
+		// whose residual is the signal; naive accumulation or float32
+		// rounding erases the marginal pulse that should clear threshold.
 		for sample := 0; sample < limit; sample++ {
-			out[sample] = float64(float32(out[sample]) + float32(channel[sample+shift]))
+			x := channel[sample+shift]
+			y := x - comp[sample]
+			t := out[sample] + y
+			comp[sample] = (t - out[sample]) - y
+			out[sample] = t
 		}
 	}
 	scale := math.Sqrt(float64(validCount))
