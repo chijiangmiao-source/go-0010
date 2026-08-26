@@ -38,7 +38,8 @@ func OpenBoltStore(path string) (*BoltStore, error) {
 	}
 	st := &BoltStore{db: db, mem: NewMemoryStore(), path: filepath.Clean(path)}
 	if err := st.load(); err != nil {
-		return st, nil
+		_ = db.Close()
+		return nil, err
 	}
 	return st, nil
 }
