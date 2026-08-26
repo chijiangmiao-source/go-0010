@@ -93,11 +93,16 @@ func (s *BoltStore) TaskByIdempotency(idempotencyKey string) (SearchTask, bool) 
 func (s *BoltStore) CreateTask(task SearchTask) (SearchTask, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	before := s.mem.Snapshot()
 	created, existed, err := s.mem.CreateTask(task)
 	if err != nil || existed {
 		return created, existed, err
 	}
-	return created, existed, s.persistLocked()
+	if err := s.persistLocked(); err != nil {
+		s.mem = NewMemoryStoreFromSnapshot(before)
+		return SearchTask{}, false, err
+	}
+	return created, existed, nil
 }
 
 func (s *BoltStore) Task(taskID string) (SearchTask, bool) {
@@ -109,10 +114,15 @@ func (s *BoltStore) Task(taskID string) (SearchTask, bool) {
 func (s *BoltStore) UpdateTask(task SearchTask, eventType string, from TaskState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	before := s.mem.Snapshot()
 	if err := s.mem.UpdateTask(task, eventType, from); err != nil {
 		return err
 	}
-	return s.persistLocked()
+	if err := s.persistLocked(); err != nil {
+		s.mem = NewMemoryStoreFromSnapshot(before)
+		return err
+	}
+	return nil
 }
 
 func (s *BoltStore) PutArtifact(task SearchTask, artifact search.Artifact, revision review.HandoffRevision) error {
