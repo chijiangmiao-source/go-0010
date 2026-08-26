@@ -1,0 +1,90 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f6f7f8;
+  color: #182026;
+  font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.toolbar,
+.workspace {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 16px;
+}
+
+.toolbar {
+  justify-content: space-between;
+  align-items: center;
+}
+
+textarea,
+pre {
+  width: 100%;
+  border: 1px solid #c7d0d9;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+textarea {
+  min-height: 440px;
+  padding: 12px;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+aside {
+  display: grid;
+  width: 220px;
+  gap: 10px;
+  align-content: start;
+}
+
+button,
+select {
+  min-height: 36px;
+  border: 1px solid #9aa8b5;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #182026;
+  padding: 0 12px;
+}
+
+button:hover {
+  background: #eaf1f6;
+}
+
+pre {
+  min-height: 220px;
+  overflow: auto;
+  padding: 12px;
+}
+
+@media (max-width: 760px) {
+  main {
+    padding: 12px;
+  }
+
+  .workspace {
+    flex-direction: column;
+  }
+
+  aside {
+    width: 100%;
+  }
+}
+

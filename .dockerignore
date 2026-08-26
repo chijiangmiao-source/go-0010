@@ -1,0 +1,12 @@
+.git
+.gitignore
+**/.DS_Store
+*.db
+*.db-*
+/out/
+/dist/
+**/node_modules/
+**/dist/
+!/internal/web/dist/
+!/internal/web/dist/**
+.benzhi-build/
