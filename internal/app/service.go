@@ -17,6 +17,20 @@ var (
 	ErrTimedOut     = errors.New("timed_out")
 )
 
+// canceler is implemented by searchers that can abort an in-flight search for a
+// given task. The cancellation path is optional: a Searcher without this method
+// (for example, an external or test implementation) simply runs to completion,
+// while late artifact commits are still rejected by the store's generation
+// check. For engines like the built-in dedispersion Engine, signalling cancel
+// here stops the CPU-bound beam/DM/width loop promptly.
+type canceler interface {
+	Cancel(taskID string) bool
+}
+
+// IsSearchCancelled reports whether err originated from a search that was
+// aborted because its task was cancelled.
+func IsSearchCancelled(err error) bool { return errors.Is(err, search.ErrCancelled) }
+
 type Service struct {
 	store       store.Repository
 	searcher    search.Searcher
@@ -115,6 +129,13 @@ func (s *Service) RunTask(taskID string) (search.Artifact, error) {
 	}
 	artifact, err := s.searcher.Search(version, task.TaskID, task.RunGeneration, s.workers)
 	if err != nil {
+		// A search aborted because its task was cancelled is not a failure:
+		// CancelTask already persisted the cancelled state and bumped the run
+		// generation, so leave that in place and just release the queue slot.
+		if IsSearchCancelled(err) {
+			s.coordinator.Release()
+			return search.Artifact{}, err
+		}
 		task.State = store.StateFailed
 		task.FailureCode = err.Error()
 		task.UpdatedAt = s.clock.Now()
@@ -139,6 +160,14 @@ func (s *Service) CancelTask(taskID string) (store.SearchTask, error) {
 	}
 	if terminal(task.State) {
 		return task, nil
+	}
+	// Signal any in-flight search for this task to abort before we transition
+	// state, so the running loop observes cancellation on its next iteration.
+	// This must happen even though the searcher type may not support Cancel:
+	// a non-supporting searcher falls through and is bounded only by the store's
+	// stale-generation guard on late artifact commits.
+	if c, ok := s.searcher.(canceler); ok {
+		c.Cancel(taskID)
 	}
 	from := task.State
 	task.State = store.StateCancelled

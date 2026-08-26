@@ -6,23 +6,94 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"sync"
 
 	"radio-transient-dedispersion-review/internal/domain"
 )
 
-type Engine struct{}
+// ErrCancelled is returned by Search when an in-flight search is aborted
+// because the owning task was cancelled.
+var ErrCancelled = errors.New("search_cancelled")
 
-func NewEngine() Engine {
-	return Engine{}
+type Engine struct {
+	state *engineState
 }
 
-func (Engine) Search(version domain.ObservationVersion, taskID string, runGeneration int, workers int) (Artifact, error) {
+type engineState struct {
+	mu      sync.Mutex
+	cancels map[string]chan struct{}
+}
+
+func NewEngine() Engine {
+	return Engine{state: &engineState{cancels: map[string]chan struct{}{}}}
+}
+
+// Cancel signals any in-flight Search for taskID to abort. It reports whether
+// a search was registered and has now been signalled to stop. It is safe to
+// call when no search is running, and idempotent if called more than once.
+func (e Engine) Cancel(taskID string) bool {
+	if e.state == nil {
+		return false
+	}
+	e.state.mu.Lock()
+	defer e.state.mu.Unlock()
+	ch, ok := e.state.cancels[taskID]
+	if !ok {
+		return false
+	}
+	select {
+	case <-ch:
+		// Already closed by another caller.
+	default:
+		close(ch)
+	}
+	return true
+}
+
+func (e Engine) register(taskID string) <-chan struct{} {
+	if e.state == nil {
+		return nil
+	}
+	ch := make(chan struct{})
+	e.state.mu.Lock()
+	e.state.cancels[taskID] = ch
+	e.state.mu.Unlock()
+	return ch
+}
+
+func (e Engine) unregister(taskID string) {
+	if e.state == nil {
+		return
+	}
+	e.state.mu.Lock()
+	delete(e.state.cancels, taskID)
+	e.state.mu.Unlock()
+}
+
+func (e Engine) cancelled(stop <-chan struct{}) bool {
+	if stop == nil {
+		return false
+	}
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}
+
+func (e Engine) Search(version domain.ObservationVersion, taskID string, runGeneration int, workers int) (Artifact, error) {
+	stop := e.register(taskID)
+	defer e.unregister(taskID)
 	trials := DMTrials(version.Search.DMMin, version.Search.DMMax, version.Search.DMStep)
 	delayDigest := DelayTableDigest(trials, version.FrequenciesMHz, version.SampleIntervalUS)
 	var qualities []ChannelQuality
 	var hits []RawHit
 	activeBeams := 0
 	for bi, beamID := range version.BeamIDs {
+		if e.cancelled(stop) {
+			return Artifact{}, ErrCancelled
+		}
 		normalized := normalizeBeam(beamID, version.PowerMatrices[bi], version.InputMasks[bi], version.Search.MaxBadChannelRatio)
 		qualities = append(qualities, normalized.quality...)
 		if validRatio(normalized.valid) < 1-version.Search.MaxBadChannelRatio {
@@ -30,6 +101,9 @@ func (Engine) Search(version domain.ObservationVersion, taskID string, runGenera
 		}
 		activeBeams++
 		for di, dm := range trials {
+			if e.cancelled(stop) {
+				return Artifact{}, ErrCancelled
+			}
 			delays := DelaySamples(dm, version.FrequenciesMHz, version.SampleIntervalUS)
 			series, ok := dedisperse(normalized, delays)
 			if !ok {
