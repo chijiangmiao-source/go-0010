@@ -173,9 +173,10 @@ func (s *Service) SubmitReview(taskID string, event review.ReviewEvent) (review.
 	}
 	svc := review.NewService(artifact, s.clock.Now())
 	existingEvents := s.store.Reviews(taskID)
-	for i := len(existingEvents) - 1; i >= 0; i-- {
-		existing := existingEvents[i]
-		_, _, _ = svc.Submit(existing, existing.OccurredAt)
+	for _, existing := range existingEvents {
+		if _, _, err := svc.Submit(existing, existing.OccurredAt); err != nil {
+			return review.HandoffRevision{}, err
+		}
 	}
 	revision, stored, err := svc.Submit(event, s.clock.Now())
 	if err != nil {
