@@ -70,12 +70,20 @@ func (s *Server) handleSearchTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = s.service.RunTask(task.TaskID)
-	writeJSON(w, http.StatusAccepted, map[string]any{
-		"task_id":    task.TaskID,
-		"state_url":  "/api/v1/search-tasks/" + task.TaskID,
-		"state":      task.State,
-		"generation": task.RunGeneration,
-	})
+	current, ok := s.service.Task(task.TaskID)
+	if !ok {
+		current = task
+	}
+	body := map[string]any{
+		"task_id":    current.TaskID,
+		"state_url":  "/api/v1/search-tasks/" + current.TaskID,
+		"state":      current.State,
+		"generation": current.RunGeneration,
+	}
+	if current.FailureCode != "" {
+		body["failure_code"] = current.FailureCode
+	}
+	writeJSON(w, http.StatusAccepted, body)
 }
 
 func (s *Server) handleTaskResource(w http.ResponseWriter, r *http.Request) {
