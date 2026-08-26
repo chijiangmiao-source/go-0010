@@ -42,6 +42,7 @@ type OperationEvent struct {
 	EventType       string    `json:"event_type"`
 	FromState       TaskState `json:"from_state,omitempty"`
 	ToState         TaskState `json:"to_state,omitempty"`
+	FailureCode     string    `json:"failure_code,omitempty"`
 	RunGeneration   int       `json:"run_generation"`
 	RevisionNo      int       `json:"revision_no"`
 	PayloadDigest   string    `json:"payload_digest"`

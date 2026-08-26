@@ -144,6 +144,7 @@ func (s *MemoryStore) UpdateTask(task SearchTask, eventType string, from TaskSta
 		EventType:     eventType,
 		FromState:     from,
 		ToState:       task.State,
+		FailureCode:   task.FailureCode,
 		RunGeneration: task.RunGeneration,
 		RevisionNo:    task.CurrentRevision,
 		PayloadDigest: digestJSON(task),

@@ -87,6 +87,9 @@ func replayTaskState(current SearchTask, events []OperationEvent) (SearchTask, b
 		if event.ToState != "" {
 			task.State = event.ToState
 		}
+		if event.FailureCode != "" {
+			task.FailureCode = event.FailureCode
+		}
 		if event.RunGeneration != 0 {
 			task.RunGeneration = event.RunGeneration
 		}
